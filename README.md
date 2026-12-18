@@ -1,13 +1,14 @@
 # Isla Explorer — Puerto Rico
 
-An AI-assisted tourism discovery and destination-guide experience for Puerto Rico.
+An AI-powered tourism companion for Puerto Rico, built around a destination-discovery chat rather than an embedded map.
 
 ## Product experience
-- Search for places and experiences throughout Puerto Rico using natural language.
-- Discover mapped places from public geographic data; results depend on data coverage.
+- Start with an introduction page and enter a conversational AI tourism guide.
+- Search for places and experiences throughout Puerto Rico using natural language; AI interprets the request, searches public geographic data, and ranks matching mapped places.
+- Discover mapped places from public geographic data; recommendations are not limited to the two featured destination guides, but coverage depends on the underlying map database.
 - Open directions in Apple Maps or Google Maps. Isla Explorer does not provide turn-by-turn navigation.
 - Explore destination guides such as El Yunque and Bosque Estatal de Guánica through individual points of interest.
-- Enable arrival detection while the page is open, then prepare and listen to an audio guide after arrival and when safely stopped.
+- Enable arrival detection while the page is open. When the device reaches a selected place, the audio guide is prepared; the visitor must press play only after safely stopping.
 - Audio playback is user-initiated; the site does not automatically speak while someone may be driving.
 - The OpenAI API key remains server-side and is never sent to the browser.
 
@@ -28,7 +29,7 @@ Requires Node.js 20+ and an OpenAI API key.
 Run `npm install`, `npm run build`, then `npm start`. Configure `OPENAI_API_KEY` and optionally `OPENAI_MODEL` as hosting environment variables.
 
 ## Data coverage and accuracy
-AI interprets search intent and writes destination explanations; it does not invent coordinates. Search and arrival detection use public mapped place data and require coordinates for a location-aware arrival check. No public database guarantees every private, unnamed, newly opened, or unmapped place in Puerto Rico. Access permissions, opening hours, closures, safety, and live conditions must be checked with official local sources.
+AI interprets search intent, ranks matching mapped places, and writes destination audio introductions; it does not invent coordinates. Search and arrival detection use public mapped place data and require coordinates for a location-aware arrival check. No public database guarantees every private, unnamed, newly opened, or unmapped place in Puerto Rico. Access permissions, opening hours, closures, safety, and live conditions must be checked with official local sources.
 
 Location is requested only after the visitor enables arrival detection. The browser page must remain open; mobile browsers may pause location updates in the background. Directions are handed off to Apple Maps or Google Maps.
 
