@@ -96,13 +96,26 @@ async function createSearchPlan(query){
  const schema={type:'object',additionalProperties:false,properties:{interpretation:{type:'string'},search_queries:{type:'array',items:{type:'string'},minItems:1,maxItems:3}},required:['interpretation','search_queries']};
  return askAI({schemaName:'puerto_rico_place_search',schema,maxTokens:250,instructions:'You are Isla Explorer, a Puerto Rico destination search planner. Turn a visitor request into up to three concise search phrases for a geographic place database. Search only within Puerto Rico, including the main island, Vieques, Culebra and smaller inhabited islands. Preserve exact place names and municipalities. For descriptive requests use likely map feature terms. Do not invent destinations, coordinates, opening hours or facts. Return a short interpretation in the same language as the visitor.',input:query});
 }
+async function rankPlacesForVisitor(query,places){
+ if(!places.length)return places;
+ const choices=places.slice(0,24);
+ const schema={type:'object',additionalProperties:false,properties:{recommendations:{type:'array',items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:choices.map(p=>p.id)},reason:{type:'string'}},required:['id','reason']},minItems:1,maxItems:Math.min(8,choices.length)}},required:['recommendations']};
+ try{
+  const ranked=await askAI({schemaName:'rank_puerto_rico_places',schema,maxTokens:650,instructions:'You are Isla Explorer, a careful Puerto Rico tourism recommender. Rank only the supplied mapped places for the visitor request. Return up to eight distinct place IDs in best-fit order. Explain each match in one short sentence using only the supplied name, municipality and category. Never invent attractions, amenities, opening hours, access, safety, travel times or conditions. If the match is uncertain, say it may be relevant rather than claiming certainty.',input:JSON.stringify({visitorRequest:query,availablePlaces:choices.map(({id,name,town,category})=>({id,name,town,category}))})});
+  const byId=new Map(choices.map(p=>[p.id,p]));
+  const ordered=(ranked.recommendations||[]).map(item=>{const place=byId.get(item.id);return place?{...place,recommendation:item.reason}:null;}).filter(Boolean);
+  const used=new Set(ordered.map(p=>p.id));
+  return [...ordered,...places.filter(p=>!used.has(p.id))];
+ }catch(error){console.error('Place ranking:',error.message);return places;}
+}
 app.post('/api/discover',async(req,res)=>{
  const query=typeof req.body?.query==='string'?req.body.query.trim().slice(0,180):'';
  if(!query)return res.status(400).json({error:'Enter a place, town, landmark or experience to search.'});
  try{
   const plan=await createSearchPlan(query),terms=[...new Set((plan.search_queries||[]).map(v=>String(v).trim()).filter(Boolean))].slice(0,3);
   const batches=await Promise.all(terms.map(term=>photonSearch(term,PR_BOUNDS,10)));
-  const seen=new Set(),results=batches.flat().filter(p=>{if(seen.has(p.id))return false;seen.add(p.id);return true;}).slice(0,24);
+  const seen=new Set(),found=batches.flat().filter(p=>{if(seen.has(p.id))return false;seen.add(p.id);return true;}).slice(0,24);
+  const results=await rankPlacesForVisitor(query,found);
   res.json({interpretation:plan.interpretation,results});
  }catch(error){console.error('Discovery:',error.message);res.status(error.status||502).json({error:error.status===503?error.message:'Search is temporarily unavailable. Please try again.'});}
 });
