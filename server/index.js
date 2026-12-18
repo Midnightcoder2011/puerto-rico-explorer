@@ -61,15 +61,31 @@ function getCache(key){const item=cache.get(key);if(item&&item.expires>Date.now(
 function setCache(key,value,ttl=10*60*1000){cache.set(key,{value,expires:Date.now()+ttl});}
 function outputText(data){for(const item of data.output||[])if(item.type==='message')for(const part of item.content||[])if(part.type==='output_text'&&part.text)return part.text;return '';}
 async function askAI({instructions,input,schemaName,schema,maxTokens=500}){
- if(!process.env.OPENAI_API_KEY){const e=new Error('AI is not configured. Add OPENAI_API_KEY to your private .env.local file, then restart the server.');e.status=503;throw e;}
- const response=await fetch('https://api.openai.com/v1/responses',{
-  method:'POST',headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-  body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4.1-mini',instructions,input,text:{format:{type:'json_schema',name:schemaName,strict:true,schema}},max_output_tokens:maxTokens}),
-  signal:AbortSignal.timeout(25000)
+ const apiKey=process.env.GEMINI_API_KEY;
+ if(!apiKey){
+  const e=new Error('Gemini AI is not configured. Add GEMINI_API_KEY as a private Codespaces secret, then rebuild or restart the Codespace.');e.status=503;throw e;
+ }
+ const model=process.env.GEMINI_MODEL||'gemini-3.8-flash';
+ const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+  method:'POST',
+  headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
+  body:JSON.stringify({
+   systemInstruction:{parts:[{text:instructions}]},
+   contents:[{role:'user',parts:[{text:typeof input==='string'?input:JSON.stringify(input)}]}],
+   generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:maxTokens}
+  }),
+  signal:AbortSignal.timeout(30000)
  });
- const data=await response.json();
- if(!response.ok){const e=new Error(data.error?.message||'AI service error');e.status=response.status===401?503:502;throw e;}
- const text=outputText(data);if(!text)throw new Error('AI returned an empty response.');return JSON.parse(text);
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok){
+  console.error('Gemini API error:',response.status,data.error?.message||'No provider details');
+  const e=new Error(response.status===403?'Gemini denied this project access. Ask your mom to check the project’s API eligibility in Google AI Studio; do not add billing details.':response.status===429?'Gemini request limit reached. Wait and try again later.':response.status===400?'Gemini rejected the request format or model. Check the server log for the provider error.':'Gemini is temporarily unavailable. Please try again later.');
+  e.status=response.status===403?503:response.status===429?429:502;
+  throw e;
+ }
+ const text=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||'').join('').trim();
+ if(!text)throw new Error('Gemini returned an empty response.');
+ try{return JSON.parse(text);}catch{throw new Error('Gemini returned a response that was not valid JSON.');}
 }
 function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
 async function photonSearch(query,bounds=PR_BOUNDS,limit=12){
