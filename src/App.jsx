@@ -7,9 +7,10 @@ const experiences=[
 ];
 const fmtDistance=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m)+' m';
 function distanceBetween(a,b){const rad=v=>v*Math.PI/180,R=6371000,dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng),x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function hasCoordinates(place){return place.lat!==null&&place.lat!==undefined&&place.lng!==null&&place.lng!==undefined&&Number.isFinite(Number(place.lat))&&Number.isFinite(Number(place.lng));}
 function mapUrl(place,provider){
  const name=[place.name,place.town||'Puerto Rico'].filter(Boolean).join(', ');
- const destination=Number.isFinite(Number(place.lat))&&Number.isFinite(Number(place.lng))?place.lat+','+place.lng:name;
+ const destination=hasCoordinates(place)?place.lat+','+place.lng:name;
  return provider==='apple'?'https://maps.apple.com/?daddr='+encodeURIComponent(destination)+'&q='+encodeURIComponent(name):'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination);
 }
 function Directions({place,compact=false}){
@@ -22,15 +23,15 @@ function ArrivalGuide({place,parkSlug}){
   return()=>navigator.geolocation.clearWatch(id);
  },[tracking]);
  useEffect(()=>{setGuide(null);setPlaying(false);},[place.id]);
- const hasCoordinates=Number.isFinite(Number(place.lat))&&Number.isFinite(Number(place.lng));
- const distance=position&&hasCoordinates?distanceBetween(position,place):null;
+ const hasCoords=hasCoordinates(place);
+ const distance=position&&hasCoords?distanceBetween(position,place):null;
  const arrived=distance!==null&&distance<=120&&position.accuracy<=100;
  async function prepareGuide(){setLoading(true);setGpsError('');try{const r=await fetch('/api/guide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:place.name,town:place.town||'',category:place.category||'Point of interest',tags:place.tags||[],parkSlug,stopName:place.name})});const d=await r.json();if(!r.ok)throw new Error(d.error||'The guide is not available yet.');setGuide(d);}catch(e){setGpsError(e.message||'Could not prepare the guide.');}finally{setLoading(false);}}
  function speak(){if(!guide?.audioScript||!window.speechSynthesis)return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(guide.audioScript);utterance.rate=.92;utterance.onend=()=>setPlaying(false);utterance.onerror=()=>setPlaying(false);window.speechSynthesis.speak(utterance);setPlaying(true);}
  function stopAudio(){window.speechSynthesis?.cancel();setPlaying(false);}
  return <div className="arrival-panel">
   <div className="arrival-heading"><div className="arrival-icon"><Headphones size={17}/></div><div><b>Audio guide at this place</b><small>Available after arrival is detected.</small></div></div>
-  {!hasCoordinates?<p className="inline-error">Arrival detection is unavailable because this place has no verified coordinates yet. You can still use the directions links and read the place information.</p>:!tracking?<button className="gps-button" onClick={()=>setTracking(true)}><LocateFixed size={15}/> Enable arrival detection</button>:<div className="gps-status"><span className="gps-dot"/><span>{arrived?'You have arrived at this place.':distance!==null?'About '+fmtDistance(distance)+' away':'Waiting for your location…'}</span><button onClick={()=>setTracking(false)}>Stop</button></div>}
+  {!hasCoords?<p className="inline-error">Arrival detection is unavailable because this place has no verified coordinates yet. You can still use the directions links and read the place information.</p>:!tracking?<button className="gps-button" onClick={()=>setTracking(true)}><LocateFixed size={15}/> Enable arrival detection</button>:<div className="gps-status"><span className="gps-dot"/><span>{arrived?'You have arrived at this place.':distance!==null?'About '+fmtDistance(distance)+' away':'Waiting for your location…'}</span><button onClick={()=>setTracking(false)}>Stop</button></div>}
   {gpsError&&<p className="inline-error">{gpsError}</p>}
   {arrived&&<div className="arrival-ready"><strong><MapPin size={15}/> You’re here.</strong><p>When you are safely stopped and not driving, prepare and play the audio guide.</p>
    {!guide?<button className="primary-small" onClick={prepareGuide} disabled={loading}>{loading?<LoaderCircle className="spin" size={15}/>:<Sparkles size={15}/>} {loading?'Preparing guide…':'Prepare audio guide'}</button>:<div className="audio-guide"><p>{guide.summary}</p>{guide.sourceUrl&&<a href={guide.sourceUrl} target="_blank" rel="noreferrer">Source: {guide.sourceTitle||'Reference'} <ExternalLink size={12}/></a>}<div className="audio-controls"><button className="primary-small" onClick={speak} disabled={playing}><Volume2 size={15}/> Listen when safely stopped</button>{playing&&<button className="stop-audio" onClick={stopAudio}><VolumeX size={15}/> Stop audio</button>}</div></div>}
