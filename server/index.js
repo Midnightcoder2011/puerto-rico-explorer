@@ -115,24 +115,11 @@ async function findStop(stop,park){
  if(!best||best.score<0.28)return {...stop,id:park.slug+'-'+normalize(stop.name).replace(/ /g,'-'),town:park.town,lat:null,lng:null,source:'Not mapped'};
  return {...best,id:park.slug+'-'+normalize(stop.name).replace(/ /g,'-'),name:stop.name,town:best.town||park.town,description:stop.description};
 }
-async function loadTrails(park){
- const key='trails:'+park.slug,cached=getCache(key);if(cached)return cached;
- const b=park.bounds;
- const query='[out:json][timeout:20];way["highway"~"path|footway|track|steps"]('+b.south+','+b.west+','+b.north+','+b.east+');out geom;';
- const response=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'IslaExplorer/2.0 educational destination guide'},body:'data='+encodeURIComponent(query),signal:AbortSignal.timeout(23000)});
- if(!response.ok)throw new Error('Trail map data is temporarily unavailable.');
- const data=await response.json();
- const trails=(data.elements||[]).filter(e=>Array.isArray(e.geometry)&&e.geometry.length>1).slice(0,700).map(e=>({name:e.tags?.name||'Mapped path',points:e.geometry.map(p=>[p.lat,p.lon])}));
- setCache(key,trails,30*60*1000);return trails;
-}
 app.get('/api/experience/:slug',async(req,res)=>{
  const park=parks[req.params.slug];if(!park)return res.status(404).json({error:'That guided destination was not found.'});
  try{
-  const [stops,trails]=await Promise.all([
-   Promise.all(park.stops.map(stop=>findStop(stop,park))),
-   loadTrails(park).catch(error=>{console.warn('Trail data unavailable:',error.message);return [];})
-  ]);
-  res.json({slug:park.slug,name:park.name,town:park.town,sourceTitle:park.sourceTitle,sourceUrl:park.sourceUrl,stops,trails});
+  const stops=await Promise.all(park.stops.map(stop=>findStop(stop,park)));
+  res.json({slug:park.slug,name:park.name,town:park.town,sourceTitle:park.sourceTitle,sourceUrl:park.sourceUrl,stops});
  }catch(error){console.error('Experience:',error.message);res.status(502).json({error:'Could not load this destination right now. Please try again.'});}
 });
 
