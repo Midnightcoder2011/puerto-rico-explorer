@@ -17,6 +17,7 @@ const places = [
 ];
 
 const categories = ['All places', 'Nature', 'Beach', 'History', 'Culture', 'Views', 'Adventure', 'Science', 'Coastal'];
+const cartoApiKey = import.meta.env.VITE_CARTO_API_KEY;
 const pin = L.divIcon({ className: 'pin-shell', html: '<span class="map-pin"></span>', iconSize: [26, 34], iconAnchor: [13, 32] });
 
 function FlyTo({ place }) {
@@ -27,7 +28,13 @@ function FlyTo({ place }) {
 
 function DiscoveryMap({ results, selected, onSelect }) {
   return <MapContainer center={[18.22, -66.42]} zoom={8} minZoom={7} maxZoom={17} zoomControl={false} scrollWheelZoom className="leaflet-map">
-    <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+    {cartoApiKey ? <TileLayer
+      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attribution/">CARTO</a>'
+      url={`https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${cartoApiKey}`}
+      maxNativeZoom={18}
+      maxZoom={20}
+    /> : null}
+    {!cartoApiKey && <div className="map-setup-notice">Map setup required: add your CARTO key as VITE_CARTO_API_KEY.</div>}
     <ZoomControl position="bottomright" />
     {results.map(place => <Marker key={place.id} position={[place.lat, place.lng]} icon={pin} eventHandlers={{ click: () => onSelect(place) }}>
       <Popup><strong>{place.name}</strong><br />{place.town} · {place.category}</Popup>
