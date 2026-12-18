@@ -61,31 +61,41 @@ function getCache(key){const item=cache.get(key);if(item&&item.expires>Date.now(
 function setCache(key,value,ttl=10*60*1000){cache.set(key,{value,expires:Date.now()+ttl});}
 function outputText(data){for(const item of data.output||[])if(item.type==='message')for(const part of item.content||[])if(part.type==='output_text'&&part.text)return part.text;return '';}
 async function askAI({instructions,input,schemaName,schema,maxTokens=500}){
- const apiKey=process.env.GEMINI_API_KEY;
+ const apiKey=process.env.OPENROUTER_API_KEY;
  if(!apiKey){
-  const e=new Error('Gemini AI is not configured. Add GEMINI_API_KEY as a private Codespaces secret, then rebuild or restart the Codespace.');e.status=503;throw e;
+  const e=new Error('OpenRouter AI is not configured. Add OPENROUTER_API_KEY as a private Codespaces secret, then restart the Codespace.');e.status=503;throw e;
  }
- const model=process.env.GEMINI_MODEL||'gemini-3.8-flash';
- const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+ const model=process.env.OPENROUTER_MODEL||'openrouter/free';
+ const schemaInstruction='Return ONLY one valid JSON object. It must follow this JSON Schema exactly: '+JSON.stringify(schema);
+ const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
   method:'POST',
-  headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
+  headers:{
+   'Authorization':'Bearer '+apiKey,
+   'Content-Type':'application/json',
+   'HTTP-Referer':'https://github.com/Midnightcoder2011/puerto-rico-explorer',
+   'X-Title':'Isla Explorer'
+  },
   body:JSON.stringify({
-   systemInstruction:{parts:[{text:instructions}]},
-   contents:[{role:'user',parts:[{text:typeof input==='string'?input:JSON.stringify(input)}]}],
-   generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:maxTokens}
+   model,
+   messages:[
+    {role:'system',content:instructions+'\\n\\n'+schemaInstruction},
+    {role:'user',content:typeof input==='string'?input:JSON.stringify(input)}
+   ],
+   response_format:{type:'json_object'},
+   max_tokens:maxTokens
   }),
   signal:AbortSignal.timeout(30000)
  });
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
-  console.error('Gemini API error:',response.status,data.error?.message||'No provider details');
-  const e=new Error(response.status===403?'Gemini denied this project access. Ask your mom to check the project’s API eligibility in Google AI Studio; do not add billing details.':response.status===429?'Gemini request limit reached. Wait and try again later.':response.status===400?'Gemini rejected the request format or model. Check the server log for the provider error.':'Gemini is temporarily unavailable. Please try again later.');
-  e.status=response.status===403?503:response.status===429?429:502;
+  console.error('OpenRouter API error:',response.status,data.error?.message||'No provider details');
+  const e=new Error(response.status===401?'OpenRouter did not accept the API key. Check the private Codespaces secret name and value.':response.status===402?'OpenRouter reports that this request requires account credits. No payment is needed for this project; we will keep using only free models.':response.status===429?'The free AI request limit has been reached. Wait and try again later.':'OpenRouter is temporarily unavailable. Please try again later.');
+  e.status=response.status===429?429:502;
   throw e;
  }
- const text=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||'').join('').trim();
- if(!text)throw new Error('Gemini returned an empty response.');
- try{return JSON.parse(text);}catch{throw new Error('Gemini returned a response that was not valid JSON.');}
+ const text=data.choices?.[0]?.message?.content;
+ if(typeof text!=='string'||!text.trim())throw new Error('OpenRouter returned an empty response.');
+ try{return JSON.parse(text.trim());}catch{throw new Error('OpenRouter returned a response that was not valid JSON.');}
 }
 function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
 async function photonSearch(query,bounds=PR_BOUNDS,limit=12){
